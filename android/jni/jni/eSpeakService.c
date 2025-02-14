@@ -234,10 +234,17 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetVoiceByName(
   return JNI_FALSE;
 }
 
+static char lang[100];
+
 JNIEXPORT jboolean
 JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetVoiceByProperties(
     JNIEnv *env, jobject object, jstring language, jint gender, jint age) {
   const char *c_language = language ? (*env)->GetStringUTFChars(env, language, NULL) : NULL;
+
+  if(c_language!=NULL)
+    strcpy(lang, c_language);
+  else
+    strcpy(lang, "");
 
   if (DEBUG) LOGV("%s(language=%s, gender=%d, age=%d)", __FUNCTION__, c_language, gender, age);
 
@@ -261,11 +268,14 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetVoiceByProperties(
   return JNI_FALSE;
 }
 
+int parameters[5] = {0};
+
 JNIEXPORT jboolean
 JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetParameter(
     JNIEnv *env, jobject object, jint parameter, jint value) {
   if (DEBUG) LOGV("%s(parameter=%d, value=%d)", __FUNCTION__, parameter, value);
   const espeak_ERROR result = espeak_SetParameter((espeak_PARAMETER)parameter, (int)value, 0);
+  parameters[parameter-1] = value;
 
   switch (result) {
     case EE_OK:             return JNI_TRUE;
@@ -302,6 +312,18 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetPunctuationCharacters
   return JNI_FALSE;
 }
 
+static char storage_path[300] = "";
+
+JNIEXPORT jboolean
+JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_setStorageAddress(
+    JNIEnv *env, jobject object, jstring text) {
+  const char *c_text = text ? (*env)->GetStringUTFChars(env, text, NULL) : NULL;
+    if(DEBUG) LOGI("storage_path:%s", c_text);
+
+    sprintf(storage_path, "%s/espeak-dataset.csv", c_text);
+    return true;
+}
+
 JNIEXPORT jboolean
 JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSynthesize(
     JNIEnv *env, jobject object, jstring text, jboolean isSsml) {
@@ -316,6 +338,28 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeSynthesize(
                       : espeakCHARS_UTF8,             // UTF-8 encoded text
                &unique_identifier, object);
   espeak_Synchronize();
+
+  ///////////////////////////////////////////////////////////
+  char str[10000];
+  // sprintf(str, "text:%s, len:%i, ssml?:%i, id:%u, lang:%s, p1:%i, p2:%i, p3:%i, p4:%i, p5:%i\n",
+  //    c_text, (int)strlen(c_text), isSsml?1:0, unique_identifier,
+  //     lang, 
+  //     parameters[0], parameters[1], parameters[2], parameters[3], parameters[4]);
+
+  static FILE* file = NULL;
+  if (file == NULL) {
+      // Open the file in append mode
+      file = fopen(storage_path, "a+");
+  }
+
+  if(DEBUG) LOGI(":%s", c_text);
+  if(file!=NULL) {
+    fprintf(file, "%s\n", c_text);
+    fflush(file);
+  }
+
+
+  ///////////////////////////////////////////////////////////
 
   if (c_text) (*env)->ReleaseStringUTFChars(env, text, c_text);
 
@@ -341,3 +385,74 @@ JNICALL Java_com_reecedunn_espeak_SpeechSynthesis_nativeStop(
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */
+
+
+/*ESPEAK_API espeak_ERROR espeak_Synth(
+  const void *text,
+	size_t size,
+	unsigned int position,
+	espeak_POSITION_TYPE position_type,
+	unsigned int end_position,
+	unsigned int flags,
+	unsigned int* unique_identifier,
+	void* user_data);
+*/
+/* Synthesize speech for the specified text.  The speech sound data is passed to the calling
+   program in buffers by means of the callback function specified by espeak_SetSynthCallback(). The command is asynchronous: it is internally buffered and returns as soon as possible. If espeak_Initialize was previously called with AUDIO_OUTPUT_PLAYBACK as argument, the sound data are played by eSpeak.
+
+   text: The text to be spoken, terminated by a zero character. It may be either 8-bit characters,
+      wide characters (wchar_t), or UTF8 encoding.  Which of these is determined by the "flags"
+      parameter.
+
+   size: Equal to (or greatrer than) the size of the text data, in bytes.  This is used in order
+      to allocate internal storage space for the text.  This value is not used for
+      AUDIO_OUTPUT_SYNCHRONOUS mode.
+
+   position:  The position in the text where speaking starts. Zero indicates speak from the
+      start of the text.
+
+   position_type:  Determines whether "position" is a number of characters, words, or sentences.
+      Values:
+
+   end_position:  If set, this gives a character position at which speaking will stop.  A value
+      of zero indicates no end position.
+
+   flags:  These may be OR'd together:
+      Type of character codes, one of:
+         espeakCHARS_UTF8     UTF8 encoding
+         espeakCHARS_8BIT     The 8 bit ISO-8859 character set for the particular language.
+         espeakCHARS_AUTO     8 bit or UTF8  (this is the default)
+         espeakCHARS_WCHAR    Wide characters (wchar_t)
+         espeakCHARS_16BIT    16 bit characters.
+
+      espeakSSML   Elements within < > are treated as SSML elements, or if not recognised are ignored.
+
+      espeakPHONEMES  Text within [[ ]] is treated as phonemes codes (in espeak's Hirshenbaum encoding).
+
+      espeakENDPAUSE  If set then a sentence pause is added at the end of the text.  If not set then
+         this pause is suppressed.
+
+   unique_identifier: This must be either NULL, or point to an integer variable to
+       which eSpeak writes a message identifier number.
+       eSpeak includes this number in espeak_EVENT messages which are the result of
+       this call of espeak_Synth().
+
+   user_data: a pointer (or NULL) which will be passed to the callback function in
+       espeak_EVENT messages.
+
+   Return: EE_OK: operation achieved
+           EE_BUFFER_FULL: the command can not be buffered;
+             you may try after a while to call the function again.
+	   EE_INTERNAL_ERROR.
+*/
+/*
+09-21 16:24:33.673  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetVoiceByProperties(language=en-us, gender=1, age=0)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetParameter(parameter=1, value=175)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetParameter(parameter=3, value=50)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeGetParameter(parameter=4, pitch=0)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetParameter(parameter=4, value=50)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeGetParameter(parameter=2, pitch=0)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetParameter(parameter=2, value=100)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeGetParameter(parameter=5, pitch=0)
+09-21 16:24:33.675  1739  1811 V eSpeakService: Java_com_reecedunn_espeak_SpeechSynthesis_nativeSetParameter(parameter=5, value=0)
+*/

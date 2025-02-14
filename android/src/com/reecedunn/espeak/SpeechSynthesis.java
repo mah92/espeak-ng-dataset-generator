@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
+import android.os.Environment;
 
 public class SpeechSynthesis {
     private static final String TAG = SpeechSynthesis.class.getSimpleName();
@@ -274,6 +275,7 @@ public class SpeechSynthesis {
         }
     }
 
+    private native final boolean setStorageAddress(String path);
     private void attemptInit() {
         if (mInitialized) {
             return;
@@ -291,6 +293,12 @@ public class SpeechSynthesis {
         }
 
         Log.i(TAG, "Initialized synthesis library with sample rate = " + getSampleRate());
+
+        Log.w(TAG, "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMm");
+        Log.w(TAG, "External Storage Path = " + Environment.getExternalStorageDirectory().getAbsolutePath());
+
+        setStorageAddress(Environment.getExternalStorageDirectory().getAbsolutePath());
+
 
         mInitialized = true;
     }
@@ -328,6 +336,7 @@ public class SpeechSynthesis {
     private native final boolean nativeSynthesize(String text, boolean isSsml);
 
     private native final boolean nativeStop();
+
 
     public interface SynthReadyCallback {
         void onSynthDataReady(byte[] audioData);

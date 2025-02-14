@@ -17,11 +17,13 @@
 
 package com.reecedunn.espeak;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -36,6 +38,10 @@ import android.view.MenuItem;
 import android.view.View;
 import android.widget.ListView;
 import android.widget.EditText;
+import android.widget.Toast;
+
+import android.support.v4.app.ActivityCompat;
+import android.support.v4.content.ContextCompat;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -50,8 +56,9 @@ public class eSpeakActivity extends Activity {
 
     private static final int REQUEST_CHECK = 1;
     private static final int REQUEST_DEFAULT = 3;
+    private static final int REQUEST_CODE_STORAGE_PERMISSION = 100;
 
-	private static final String TAG = "eSpeakActivity";
+    private static final String TAG = "eSpeakActivity";
 
     private enum State {
         LOADING,
@@ -110,6 +117,44 @@ public class eSpeakActivity extends Activity {
                 mText.setText(ssml);
             }
         });
+
+        // Check and request storage permissions
+        checkAndRequestStoragePermissions();
+    }
+
+    private void checkAndRequestStoragePermissions() {
+        // Check if permissions are already granted
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            // Request permissions
+            ActivityCompat.requestPermissions(this, new String[]{
+                Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                Manifest.permission.READ_EXTERNAL_STORAGE
+            }, REQUEST_CODE_STORAGE_PERMISSION);
+        } else {
+            // Permissions are already granted
+            proceedWithStorageAccess();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_CODE_STORAGE_PERMISSION) {
+            // Check if all permissions were granted
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+                grantResults[1] == PackageManager.PERMISSION_GRANTED) {
+                // Permissions granted, proceed with storage access
+                proceedWithStorageAccess();
+            } else {
+                // Permissions denied, show a message to the user
+                Toast.makeText(this, "Storage permissions are required to access files.", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void proceedWithStorageAccess() {
+        // Your code to access storage goes here
     }
 
     @Override
